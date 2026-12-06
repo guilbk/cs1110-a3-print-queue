@@ -174,6 +174,37 @@ void test_bulk_plan_to_report() {
     expect(render_report(plan, report) == expected, "end-to-end: bulk report");
 }
 
+void test_debug_record_by_level() {
+    const std::vector<Job> jobs{
+        {401, 6, 1, false, Priority::normal},
+        {402, 3, 2, true, Priority::urgent},
+        {403, 0, 1, false, Priority::normal},
+    };
+    std::ostringstream debug_log;
+    std::ostringstream info_log;
+    std::ostringstream off_log;
+    const auto debug_plan = make_plan(jobs, 8, {LogLevel::debug, &debug_log});
+    const auto info_plan = make_plan(jobs, 8, {LogLevel::info, &info_log});
+    const auto off_plan = make_plan(jobs, 8, {LogLevel::off, &off_log});
+
+    expect(debug_log.str().find("DEBUG event=job_considered job_id=402 priority=urgent sheets=4 remaining=8")
+               != std::string::npos,
+           "log: debug shows job_considered with ID, priority, sheets and budget");
+    expect(debug_log.str().find("DEBUG event=job_considered job_id=401 priority=normal sheets=6 remaining=4")
+               != std::string::npos,
+           "log: debug shows the normal job after the urgent one");
+    expect(info_log.str().find("DEBUG") == std::string::npos, "log: info has no DEBUG records");
+    expect(info_log.str().find("INFO event=job_scheduled job_id=402") != std::string::npos,
+           "log: info keeps INFO records");
+    expect(off_log.str().empty(), "log: off is silent");
+
+    const auto debug_report = render_report(debug_plan, summarize(debug_plan, 200'000));
+    expect(render_report(info_plan, summarize(info_plan, 200'000)) == debug_report,
+           "log: info and debug give the same plan and report");
+    expect(render_report(off_plan, summarize(off_plan, 200'000)) == debug_report,
+           "log: off and debug give the same plan and report");
+}
+
 }
 
 int main() {
@@ -189,6 +220,7 @@ int main() {
     test_large_cost_fits_64_bits();
     test_busy_plan_to_report();
     test_bulk_plan_to_report();
+    test_debug_record_by_level();
     if (failures != 0) {
         std::cerr << failures << " check(s) failed\n";
         return 1;
