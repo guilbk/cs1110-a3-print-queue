@@ -22,9 +22,9 @@ cl /nologo /std:c++17 /EHsc /Zi /Od /W4 tests.cpp job.cpp planner.cpp report.cpp
 
 | № | Сценарій або назва тесту | Очікувано | Фактично до | Першопричина і виправлення | Результат після |
 | --- | --- | --- | --- | --- | --- |
-| 1 | `test_job_limits` («limits: 100 pages, 50 copies is valid»), `test_invalid_jobs_in_arrival_order`; сценарій `busy`, завдання 203 (1 сторінка, 50 копій) | 50 копій входить у межі 1..50, завдання 203 потрапляє в план | `valid_job` повертає false для 50 копій; у `busy` бачимо `Invalid: 203` і `WARN event=invalid_job job_id=203` | `job.cpp`, `valid_job`: верхня межа копій була `job.copies < 50`, тобто 50 відкидалось. Замінив на `job.copies <= 50` (коміт f338190) | Тести меж проходять. У `busy` тепер `Invalid:` порожній, а 203 стоїть у `Deferred`, бо 50 аркушів не влазять у бюджет |
-| 2 | `test_duplex_sheets` («duplex: 2 copies of 5 pages = 6 sheets» і ще дві перевірки); завдання 202 у `busy` (3 сторінки, 2 копії, duplex) | 5 сторінок duplex це 3 аркуші на копію, на 2 копії 6 аркушів. Для 202 має бути 4 аркуші | 5 аркушів замість 6, 3 замість 4 для (3 стор., 2 копії), 2 замість 3 для (1 стор., 3 копії). У DEBUG логу до виправлень для 202 видно `sheets=3` | `job.cpp`, `required_sheets`: округлення вгору робилось один раз для всіх сторінок усіх копій `(pages * copies + 1) / 2`. Кожна копія друкується окремо, тому округлювати треба на копію. Тепер `(pages + 1) / 2` на копію і потім множення на `copies` (коміт 2728948) | 6, 4 і 3 аркуші, simplex без змін (10). У `busy` для 202 `sheets=4` |
-| 3 | `test_urgent_first_then_arrival_order`, `test_urgent_gets_last_sheets`; сценарій `busy` | Спершу urgent, потім normal, у межах пріоритету порядок надходження. У `busy` першим іде 202 і отримує папір | Порядок 51, 53, 52, 54 замість 52, 54, 51, 53. У `busy` 201 і 204 забирають 7 аркушів, а 202 (urgent) іде в `Deferred: 202` | `planner.cpp`, `prioritize`: компаратор `left.priority < right.priority`. У `enum class Priority { normal, urgent }` normal це 0, urgent це 1, тому normal сортувався першим. Замінив на `>`. `stable_sort` зберігає порядок надходження всередині пріоритету (коміт cf30fe3) | Тести пріоритету проходять. `busy`: Job 202 (4 аркуші), Job 204 (1), `Deferred: 201 203`, разом 5 аркушів, лишилось 3 |
+| 1 | `test_job_limits` («limits: 100 pages, 50 copies is valid»), `test_invalid_jobs_in_arrival_order`; сценарій `busy`, завдання 203 (1 сторінка, 50 копій) | 50 копій входить у межі 1..50, завдання 203 потрапляє в план | `valid_job` повертає false для 50 копій; у `busy` бачимо `Invalid: 203` і `WARN event=invalid_job job_id=203` | `job.cpp`, `valid_job`: верхня межа копій була `job.copies < 50`, тобто 50 відкидалось. Виправлено на `job.copies <= 50` (коміт f338190) | Тести меж проходять. У `busy` тепер `Invalid:` порожній, а 203 стоїть у `Deferred`, бо 50 аркушів не влазять у бюджет |
+| 2 | `test_duplex_sheets` («duplex: 2 copies of 5 pages = 6 sheets» і ще дві перевірки); завдання 202 у `busy` (3 сторінки, 2 копії, duplex) | 5 сторінок duplex це 3 аркуші на копію, на 2 копії 6 аркушів. Для 202 має бути 4 аркуші | 5 аркушів замість 6, 3 замість 4 для (3 стор., 2 копії), 2 замість 3 для (1 стор., 3 копії). У DEBUG логу до виправлень для 202 видно `sheets=3` | `job.cpp`, `required_sheets`: округлення вгору робилось один раз для всіх сторінок усіх копій `(pages * copies + 1) / 2`. Кожна копія друкується окремо, тому округлювати треба на копію. Тепер `(pages + 1) / 2` на копію і потім множення на `copies` (коміт 2728948) | 6, 4 і 3 аркуші, simplex без змін (10). Після всіх виправлень DEBUG лог `busy` показує для 202 `sheets=4` |
+| 3 | `test_urgent_first_then_arrival_order`, `test_urgent_gets_last_sheets`; сценарій `busy` | Спершу urgent, потім normal, у межах пріоритету порядок надходження. У `busy` першим іде 202 і отримує папір | Тест падає. Окремий запуск того самого набору завдань на коді до виправлень дав порядок 51, 53, 52, 54 замість 52, 54, 51, 53. У `busy` 201 і 204 забирають 7 аркушів, а 202 (urgent) іде в `Deferred: 202` | `planner.cpp`, `prioritize`: компаратор `left.priority < right.priority`. У `enum class Priority { normal, urgent }` normal це 0, urgent це 1, тому normal сортувався першим. Виправлено на `>`. `stable_sort` зберігає порядок надходження всередині пріоритету (коміт cf30fe3) | Тести пріоритету проходять. `busy`: Job 202 (4 аркуші), Job 204 (1), `Deferred: 201 203`, разом 5 аркушів, лишилось 3 |
 | 4 | `test_large_cost_fits_64_bits` («cost: 3200 sheets at 1 000 000»), `test_bulk_plan_to_report`; сценарій `bulk` | Job 301: 3200 × 1 000 000 = 3200000000, загальна вартість 3204000000 | `cost_micros=-1094967296`, `Total cost (micro-UAH): -1090967296` | `report.cpp:23`: `job.sheets * price_per_sheet_micros` множить два `int`, тож добуток рахується в 32 бітах і переповнюється ще до запису в `std::int64_t`. Знакове переповнення це UB. Тепер `static_cast<std::int64_t>(job.sheets) * price_per_sheet_micros` (коміт 0aab051) | `cost_micros=3200000000`, загальна 3204000000. UBSan більше нічого не ловить |
 
 Демо-сценарій до й після виправлень дає те, що в README: 101 і 102 заплановані, 103 недійсне, використано 8 аркушів, лишилось 2.
@@ -33,7 +33,7 @@ cl /nologo /std:c++17 /EHsc /Zi /Od /W4 tests.cpp job.cpp planner.cpp report.cpp
 
 Симптом: у сценарії `busy` термінове завдання 202 опиняється у `Deferred`, а звичайні 201 і 204 друкуються. У звіті (`report.cpp`, `render_report`) це видно як `Deferred: 202`, але сам звіт тільки показує план, який йому передали.
 
-Початковий код зібрано з `/Zi /Od`, `print_queue.exe busy` запущено в налагоджувачі Visual Studio. Точка зупинки в `planner.cpp`, функція `make_plan`, на рядку `prioritize(valid);`.
+Початковий код із доданим DEBUG записом (див. «Цільовий лог») зібрано з `/Zi /Od`, `print_queue.exe busy` запущено в налагоджувачі Visual Studio. Точка зупинки в `planner.cpp`, функція `make_plan`, на рядку `prioritize(valid);`.
 
 - Перед викликом у Locals `valid` має 3 елементи: 201 (normal), 202 (urgent), 204 (normal). Завдання 203 сюди вже не потрапило, воно лежить у `plan.invalid` (це дефект 1, окремий від цього симптому).
 - Після F10 через `prioritize` порядок у `valid` став 201, 204, 202. Це перше рішення, яке розходиться з контрактом: очікувано 202, 201, 204.
@@ -52,7 +52,14 @@ DEBUG event=job_considered job_id=<id> priority=<normal|urgent> sheets=<арку
 
 Гіпотеза: 202 відкладається не тому, що йому не вистачає паперу взагалі, а тому, що планувальник розглядає його останнім, коли звичайні завдання вже забрали бюджет. Запис показує порядок розгляду, пріоритет, порахований `sheets` і залишок саме в момент рішення.
 
-Запуск `print_queue.exe busy --debug` на коді до виправлень (з цим записом):
+Запис додано вже після виправлень, тому його перевірено на коді до виправлень. Такий стан можна відтворити, повернувши чотири коміти з виправленнями в окремій гілці:
+
+```powershell
+git switch -c before-fixes
+git revert --no-edit 0aab051 cf30fe3 2728948 f338190
+```
+
+Запуск `print_queue.exe busy --debug` у цьому стані:
 
 ```
 WARN event=invalid_job job_id=203 reason=limits
@@ -64,7 +71,7 @@ DEBUG event=job_considered job_id=202 priority=urgent sheets=3 remaining=1
 INFO event=job_deferred job_id=202 reason=budget
 ```
 
-Гіпотеза підтвердилась: urgent розглядається останнім при `remaining=1`. Заодно видно `sheets=3` для 3 сторінок duplex на 2 копії, що вказало на дефект 2. Після виправлень той самий запуск показує `job_id=202 priority=urgent sheets=4 remaining=8` першим рядком.
+Гіпотеза підтверджується: urgent розглядається останнім при `remaining=1`. Також видно `sheets=3` для 3 сторінок duplex на 2 копії, що збігається з дефектом 2. Після виправлень той самий запуск показує `job_id=202 priority=urgent sheets=4 remaining=8` першим рядком.
 
 Тест `test_debug_record_by_level` у `tests.cpp`:
 
@@ -93,7 +100,7 @@ clang++ -std=c++17 -g -O0 -fsanitize=undefined -fno-sanitize-recover=undefined m
 .\print_queue_ubsan_rt.exe bulk
 ```
 
-До виправлення:
+До виправлення (шлях до файлу скорочено):
 
 ```
 report.cpp:23:46: runtime error: signed integer overflow: 3200 * 1000000 cannot be represented in type 'int'

@@ -4,3 +4,11 @@ _build/
 *.pdb
 *.ilk
 *.log
+*.lib
+*.exp
+*.o
+*.dSYM/
+.vs/
+print_queue
+tests
+print_queue_ubsan
